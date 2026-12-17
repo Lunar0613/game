@@ -914,6 +914,11 @@ body:has(.character-screen:not(.hidden)) {
   background: transparent;
   font-size: 10px;
   letter-spacing: 0.12em;
+  transition: opacity 180ms ease, color 180ms ease;
+}
+
+.story-next.is-waiting {
+  opacity: 0.34;
 }
 
 .story-next b {
@@ -946,6 +951,245 @@ body:has(.character-screen:not(.hidden)) {
 .choice-btn:hover {
   border-color: var(--gold);
   background: rgba(197, 168, 99, 0.1);
+}
+
+.story-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 47%, rgba(164, 68, 48, 0.22), transparent 25%),
+    radial-gradient(circle at 50% 52%, rgba(197, 168, 99, 0.1), transparent 42%),
+    linear-gradient(180deg, rgba(3, 5, 4, 0.98), rgba(7, 9, 7, 0.99));
+  pointer-events: auto;
+  transition: opacity 320ms ease;
+  isolation: isolate;
+}
+
+.story-transition::before {
+  position: absolute;
+  top: 50%;
+  right: -16%;
+  left: -16%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(190, 146, 74, 0.42), transparent);
+  box-shadow: 0 0 34px rgba(180, 105, 57, 0.28);
+  content: "";
+  opacity: 0;
+  transform: scaleX(0.3);
+}
+
+.story-transition::after {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(222, 195, 124, 0.36), transparent);
+  box-shadow: 0 0 42px rgba(197, 168, 99, 0.2);
+  content: "";
+  opacity: 0;
+  transform: scaleY(0.4);
+}
+
+.story-transition.active {
+  opacity: 1;
+}
+
+.story-transition.leaving {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.story-transition.active::before {
+  animation: storyTransitionHorizontal 1.5s ease-out both;
+}
+
+.story-transition.active::after {
+  animation: storyTransitionVertical 1.5s ease-out both;
+}
+
+.story-transition-wash {
+  position: absolute;
+  inset: -38%;
+  z-index: -1;
+  opacity: 0;
+  background:
+    linear-gradient(102deg, transparent 44%, rgba(209, 161, 80, 0.16) 49%, transparent 53%),
+    linear-gradient(78deg, transparent 45%, rgba(151, 66, 47, 0.18) 50%, transparent 55%),
+    repeating-conic-gradient(
+      from 18deg at 50% 50%,
+      transparent 0deg 13deg,
+      rgba(197, 168, 99, 0.055) 13.5deg 14deg,
+      transparent 14.5deg 28deg
+    );
+  transform: scale(0.7) rotate(-9deg);
+}
+
+.story-transition.active .story-transition-wash {
+  animation: storyTransitionWash 1.5s cubic-bezier(0.2, 0.72, 0.2, 1) both;
+}
+
+.story-transition-bell {
+  position: absolute;
+  width: min(68vw, 620px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.story-transition-bell i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(202, 169, 94, 0.34);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 42px rgba(197, 168, 99, 0.05),
+    0 0 24px rgba(197, 168, 99, 0.05);
+  opacity: 0;
+}
+
+.story-transition-bell i:nth-child(2) {
+  inset: 12%;
+  border-color: rgba(158, 75, 54, 0.36);
+}
+
+.story-transition-bell i:nth-child(3) {
+  inset: 24%;
+  border-style: dashed;
+  border-color: rgba(229, 202, 132, 0.28);
+}
+
+.story-transition.active .story-transition-bell i {
+  animation: storyTransitionRing 1.5s cubic-bezier(0.2, 0.72, 0.2, 1) both;
+}
+
+.story-transition.active .story-transition-bell i:nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.story-transition.active .story-transition-bell i:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.story-transition-copy {
+  position: relative;
+  z-index: 2;
+  width: min(84vw, 620px);
+  padding: 24px;
+  text-align: center;
+  text-shadow: 0 2px 18px #000;
+  opacity: 0;
+}
+
+.story-transition.active .story-transition-copy {
+  animation: storyTransitionCopy 1.5s ease both;
+}
+
+.story-transition-copy > span {
+  display: block;
+  margin-bottom: 15px;
+  color: rgba(197, 168, 99, 0.58);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+}
+
+.story-transition-copy p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  margin: 0;
+  font-family: var(--serif);
+}
+
+.story-transition-copy b {
+  padding: 4px 9px;
+  border: 1px solid rgba(197, 168, 99, 0.5);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+}
+
+.story-transition-copy strong {
+  color: #eee4cc;
+  font-size: clamp(21px, 4vw, 34px);
+  font-weight: 400;
+  letter-spacing: 0.15em;
+}
+
+.story-transition-copy small {
+  display: block;
+  margin-top: 15px;
+  color: rgba(233, 223, 199, 0.52);
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+}
+
+@keyframes storyTransitionHorizontal {
+  0% { opacity: 0; transform: scaleX(0.3); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+@keyframes storyTransitionVertical {
+  0% { opacity: 0; transform: scaleY(0.4); }
+  18% { opacity: 0.7; }
+  100% { opacity: 0; transform: scaleY(1); }
+}
+
+@keyframes storyTransitionWash {
+  0% { opacity: 0; transform: scale(0.7) rotate(-9deg); }
+  24% { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.18) rotate(2deg); }
+}
+
+@keyframes storyTransitionRing {
+  0% { opacity: 0; transform: scale(0.62) rotate(-8deg); }
+  24% { opacity: 0.72; }
+  100% { opacity: 0; transform: scale(1.25) rotate(3deg); }
+}
+
+@keyframes storyTransitionCopy {
+  0%, 14% { opacity: 0; transform: translateY(14px); }
+  32%, 68% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-7px); }
+}
+
+@media (max-width: 520px) {
+  .story-transition-bell {
+    width: min(94vw, 430px);
+  }
+
+  .story-transition-copy {
+    width: calc(100vw - 32px);
+    padding: 18px 16px;
+  }
+
+  .story-transition-copy > span {
+    font-size: 8px;
+    letter-spacing: 0.22em;
+  }
+
+  .story-transition-copy p {
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .story-transition-copy strong {
+    font-size: clamp(20px, 6.5vw, 27px);
+  }
+
+  .story-transition-copy small {
+    font-size: 10px;
+    line-height: 1.7;
+  }
 }
 
 .combat-ui {
@@ -3029,6 +3273,23 @@ body:has(.character-screen:not(.hidden)) {
         </button>
       </div>
     </section>
+
+    <div id="storyTransition" class="story-transition hidden" aria-hidden="true">
+      <div class="story-transition-wash" aria-hidden="true"></div>
+      <div class="story-transition-bell" aria-hidden="true">
+        <i></i>
+        <i></i>
+        <i></i>
+      </div>
+      <div class="story-transition-copy">
+        <span>THE BELL DEVOURS THE BATTLE</span>
+        <p>
+          <b id="storyTransitionNo">序章</b>
+          <strong id="storyTransitionTitle">灰烬来客</strong>
+        </p>
+        <small>钟声吞没战场，旧日自灰烬中归来</small>
+      </div>
+    </div>
 
     <section id="combatUI" class="combat-ui hidden" aria-label="战斗界面">
       <header class="hud-top">
