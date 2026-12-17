@@ -8,6 +8,10 @@
   const TAU = Math.PI * 2;
   const WORLD = { width: 2400, height: 1700 };
   const SWITCH_COOLDOWN = 4.5;
+  const STORY_TYPING_SPEED = 30;
+  const STORY_ADVANCE_DELAY = 650;
+  const STORY_TRANSITION_HOLD = 1120;
+  const STORY_TRANSITION_FADE = 420;
   const QTE_RULES = {
     skill: {
       duration: 0.78,
@@ -331,6 +335,9 @@
     storyChoices: $("storyChoices"),
     storyNextBtn: $("storyNextBtn"),
     storySkipBtn: $("storySkipBtn"),
+    storyTransition: $("storyTransition"),
+    storyTransitionNo: $("storyTransitionNo"),
+    storyTransitionTitle: $("storyTransitionTitle"),
     boonCards: $("boonCards"),
     boonEyebrow: $("boonEyebrow"),
     boonSubtitle: $("boonSubtitle"),
@@ -357,7 +364,8 @@
     archiveReturn: null,
     archiveTab: "people",
     lastFrame: 0,
-    ambientStarted: false
+    ambientStarted: false,
+    storyTransitionToken: 0
   };
 
   const input = {
@@ -868,7 +876,46 @@
     }
   }
 
+  function clearStoryTransition() {
+    game.storyTransitionToken += 1;
+    if (!ui.storyTransition) return;
+    ui.storyTransition.classList.add("hidden");
+    ui.storyTransition.classList.remove("active", "leaving");
+  }
+
+  function playStoryFromCombat(config, onComplete) {
+    const run = game.run;
+    if (!run || game.renderMode !== "combat") {
+      playStory(config, onComplete);
+      return;
+    }
+
+    run.paused = true;
+    input.attackHeld = false;
+    const token = ++game.storyTransitionToken;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const hold = reducedMotion ? 180 : STORY_TRANSITION_HOLD;
+    const fade = reducedMotion ? 80 : STORY_TRANSITION_FADE;
+
+    ui.storyTransitionNo.textContent = config.chapterNo || CONTENT.story.chapterNo;
+    ui.storyTransitionTitle.textContent = config.chapterTitle || CONTENT.story.chapterTitle;
+    ui.storyTransition.classList.remove("hidden", "active", "leaving");
+    void ui.storyTransition.offsetWidth;
+    ui.storyTransition.classList.add("active");
+    sfx("bell");
+
+    window.setTimeout(() => {
+      if (token !== game.storyTransitionToken) return;
+      ui.storyTransition.classList.add("leaving");
+      window.setTimeout(() => {
+        if (token !== game.storyTransitionToken) return;
+        playStory(config, onComplete);
+      }, fade);
+    }, hold);
+  }
+
   function playStory(config, onComplete) {
+    clearStoryTransition();
     if (game.run) game.run.paused = true;
     game.renderMode = "story";
     ui.combat.classList.add("hidden");
@@ -885,6 +932,8 @@
       charCount: 0,
       fullText: "",
       typing: true,
+      nextAllowedAt: 0,
+      readyTimer: 0,
       choiceSelected: false,
       onChoice: config.onChoice || null,
       onComplete,
@@ -897,6 +946,10 @@
   function renderStoryScene(index) {
     const story = game.story;
     if (!story || index >= story.scenes.length) return;
+    if (story.readyTimer) {
+      window.clearTimeout(story.readyTimer);
+      story.readyTimer = 0;
+    }
     story.index = index;
     const scene = story.scenes[index];
     const speaker = resolveSpeaker(scene.speaker);
@@ -910,6 +963,9 @@
     story.fullText = text;
     story.charCount = 0;
     story.typing = true;
+    story.nextAllowedAt = 0;
+    ui.storyNextBtn.classList.remove("is-waiting");
+    ui.storyNextBtn.setAttribute("aria-disabled", "false");
     setStoryPortrait(ui.storyPortraitLeft, scene.left);
     setStoryPortrait(ui.storyPortraitRight, scene.right);
   }
@@ -917,19 +973,34 @@
   function updateStoryTyping(dt) {
     const story = game.story;
     if (!story || !story.typing) return;
-    story.charCount = Math.min(story.fullText.length, story.charCount + dt * 42);
+    story.charCount = Math.min(story.fullText.length, story.charCount + dt * STORY_TYPING_SPEED);
     ui.storyText.textContent = story.fullText.slice(0, Math.floor(story.charCount));
     if (story.charCount >= story.fullText.length) {
-      story.typing = false;
-      ui.storyText.textContent = story.fullText;
+      completeStoryTyping(story);
     }
+  }
+
+  function completeStoryTyping(story) {
+    if (!story || game.story !== story) return;
+    story.typing = false;
+    story.charCount = story.fullText.length;
+    story.nextAllowedAt = performance.now() + STORY_ADVANCE_DELAY;
+    ui.storyText.textContent = story.fullText;
+    ui.storyNextBtn.classList.add("is-waiting");
+    ui.storyNextBtn.setAttribute("aria-disabled", "true");
+    if (story.readyTimer) window.clearTimeout(story.readyTimer);
+    story.readyTimer = window.setTimeout(() => {
+      if (game.story !== story || story.typing) return;
+      story.readyTimer = 0;
+      story.nextAllowedAt = 0;
+      ui.storyNextBtn.classList.remove("is-waiting");
+      ui.storyNextBtn.setAttribute("aria-disabled", "false");
+    }, STORY_ADVANCE_DELAY);
   }
 
   function finishStoryTyping() {
     if (!game.story) return;
-    game.story.charCount = game.story.fullText.length;
-    game.story.typing = false;
-    ui.storyText.textContent = game.story.fullText;
+    completeStoryTyping(game.story);
   }
 
   function showStoryChoices() {
@@ -938,6 +1009,12 @@
       finishStory();
       return;
     }
+    if (story.readyTimer) {
+      window.clearTimeout(story.readyTimer);
+      story.readyTimer = 0;
+    }
+    story.nextAllowedAt = 0;
+    ui.storyNextBtn.classList.remove("is-waiting");
     ui.storyNextBtn.classList.add("hidden");
     ui.storyChoices.innerHTML = "";
     story.choices.forEach((choice) => {
@@ -958,6 +1035,7 @@
       finishStoryTyping();
       return;
     }
+    if (performance.now() < story.nextAllowedAt) return;
     if (story.index < story.scenes.length - 1) {
       renderStoryScene(story.index + 1);
       return;
@@ -987,6 +1065,7 @@
 
   function finishStory() {
     const callback = game.story?.onComplete;
+    if (game.story?.readyTimer) window.clearTimeout(game.story.readyTimer);
     game.story = null;
     ui.storyPortraitLeft.classList.add("hidden");
     ui.storyPortraitRight.classList.add("hidden");
@@ -1287,7 +1366,7 @@
         leechCount: 0,
         level: 1,
         xp: 0,
-        nextXp: 36,
+        nextXp: 100,
         killsSinceLeech: 0,
         hitFlash: 0
       },
@@ -3463,7 +3542,7 @@
     while (p.xp >= p.nextXp) {
       p.xp -= p.nextXp;
       p.level += 1;
-      p.nextXp = Math.round(p.nextXp * 1.32 + 4);
+      p.nextXp = Math.round(p.nextXp * 1.42 + 8);
       p.maxHp += 4;
       p.hp = Math.min(p.maxHp, p.hp + 7);
       leveled = true;
@@ -3731,7 +3810,7 @@
         chapterTitle: chapter.chapterTitle || CONTENT.waves[completedIndex]?.name || "无名章节"
       };
       if (chapter.choices) chapterStory.onChoice = applyStoryEffect;
-      playStory(chapterStory, continueRun);
+      playStoryFromCombat(chapterStory, continueRun);
       return;
     }
     continueRun();
@@ -3838,13 +3917,12 @@
     if (!run || !run.active) return;
     run.waveActive = false;
     run.active = false;
-    ui.combat.classList.add("hidden");
     const finalChoice = {
       ...CONTENT.story.finalChoice,
       onChoice: applyStoryEffect,
       onComplete: () => showEnding(run.finalOutcome || "break")
     };
-    playStory(finalChoice, finalChoice.onComplete);
+    playStoryFromCombat(finalChoice, finalChoice.onComplete);
   }
 
   function showEnding(outcome) {
